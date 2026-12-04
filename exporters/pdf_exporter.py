@@ -16,6 +16,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 from reportlab.graphics.shapes import Drawing, Rect, Line, PolyLine, String
+from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from core.models import DataPoint, Specimen, SpecimenType, TestConfig, TestMode, TestResult
 from core.session import MetricStat, SessionRecord
@@ -450,9 +451,16 @@ class PDFExporter:
         d.add(Rect(peak_x - 3, peak_y - 3, 6, 6,
                    fillColor=colors.HexColor('#DC2626'),  # Red
                    strokeColor=colors.white, strokeWidth=1))
-        d.add(String(peak_x + 5, min(margin_bottom + plot_h - 10, peak_y + 2),
-                     f"{strength_symbol(result.test_mode)}: {peak_p.stress_mpa:.1f} MPa ({peak_p.load_n:,.0f} N)",
-                     fontSize=7, fontName='Helvetica-Bold', fillColor=colors.HexColor('#DC2626')))
+        # 최대점 라벨은 그래프 오른쪽 끝에서 잘리지 않도록 안쪽으로 배치한다
+        peak_label = f"{strength_symbol(result.test_mode)}: {peak_p.stress_mpa:.1f} MPa ({peak_p.load_n:,.0f} N)"
+        peak_label_w = stringWidth(peak_label, 'Helvetica-Bold', 7)
+        if peak_x + 5 + peak_label_w > width_pt - 4:
+            d.add(String(peak_x - 5, min(margin_bottom + plot_h - 10, peak_y + 2), peak_label,
+                         textAnchor='end', fontSize=7, fontName='Helvetica-Bold',
+                         fillColor=colors.HexColor('#DC2626')))
+        else:
+            d.add(String(peak_x + 5, min(margin_bottom + plot_h - 10, peak_y + 2), peak_label,
+                         fontSize=7, fontName='Helvetica-Bold', fillColor=colors.HexColor('#DC2626')))
 
         return d
 
