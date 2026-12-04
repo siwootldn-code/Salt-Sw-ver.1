@@ -313,6 +313,32 @@ class TestSequenceUI(unittest.TestCase):
         self.assertEqual(self.win.table_batch.item(0, 0).text(), "최대 하중 (N)")
         self.assertEqual(self.win.combo_type.itemText(0), "판재 (납작한 시편)")
 
+    def test_result_header_follows_test_mode(self):
+        """결과표 강도 열 이름이 선택한 시험 모드와 언어에 따라 바뀐다"""
+        header = self.win.table_results
+        self.assertEqual(header.horizontalHeaderItem(1).text(), "인장강도 (UTS, MPa)")
+
+        self.win.rb_compression.setChecked(True)
+        _app.processEvents()
+        self.assertEqual(header.horizontalHeaderItem(1).text(), "압축강도 (UCS, MPa)")
+
+        self.win.rb_bending.setChecked(True)
+        _app.processEvents()
+        self.assertEqual(header.horizontalHeaderItem(1).text(), "굽힘강도 (UFS, MPa)")
+
+        self.win.rb_holding.setChecked(True)
+        _app.processEvents()
+        self.assertEqual(header.horizontalHeaderItem(1).text(), "최대 응력 (MPa)")
+
+        # 언어를 바꿔도 선택한 모드의 명칭이 유지된다
+        self.win._toggle_language()
+        _app.processEvents()
+        self.assertEqual(header.horizontalHeaderItem(1).text(), "Peak Stress (MPa)")
+        self.win._toggle_language()
+        self.win.rb_tensile.setChecked(True)
+        _app.processEvents()
+        self.assertEqual(header.horizontalHeaderItem(1).text(), "인장강도 (UTS, MPa)")
+
     def test_auto_increment_toggle(self):
         self.win.edit_specimen_id.setText("SALT-SP-009")
         self.win._next_specimen_id()
