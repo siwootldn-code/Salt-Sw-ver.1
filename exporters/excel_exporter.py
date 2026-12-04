@@ -11,7 +11,10 @@ from openpyxl.utils import get_column_letter
 
 from core.models import DataPoint, Specimen, TestConfig, TestResult
 from core.session import BATCH_METRICS, MetricStat, SessionRecord
-from core.i18n import metric_label, tr
+from core.i18n import (
+    batch_strength_label, metric_label, strength_name, strength_symbol, tr,
+)
+from core.text_utils import clean_label_text
 
 
 BATCH_LABELS = {
@@ -33,7 +36,7 @@ BATCH_LABELS = {
         "specimen": "시편 ID",
         "material": "재질",
         "pmax": "최대 하중 (N)",
-        "rm": "인장강도 Rm (MPa)",
+        "rm": "강도 (MPa)",
         "rp02": "항복강도 Rp0.2 (MPa)",
         "e": "탄성계수 E (GPa)",
         "a": "연신율 A (%)",
@@ -69,7 +72,7 @@ BATCH_LABELS = {
         "specimen": "Specimen ID",
         "material": "Material",
         "pmax": "Peak Load (N)",
-        "rm": "Tensile Strength Rm (MPa)",
+        "rm": "Strength (MPa)",
         "rp02": "Yield Strength Rp0.2 (MPa)",
         "e": "Young's Modulus E (GPa)",
         "a": "Elongation A (%)",
@@ -149,7 +152,7 @@ class ExcelExporter:
         info_data = [
             ("시험 일시", current_time_str, "시험 모드", config.mode.value),
             ("시편 ID", specimen.specimen_id, "시험 속도", f"{config.test_speed_mm_min} mm/min"),
-            ("시편 재질", specimen.material, "시편 형태", specimen.specimen_type.value),
+            ("시편 재질", clean_label_text(specimen.material, "-"), "시편 형태", specimen.specimen_type.value),
             ("초기 표점거리 (L0)", f"{specimen.gauge_length_mm} mm", "초기 단면적 (A0)", f"{result.area_mm2:.3f} mm²"),
             ("총 시험 시간", f"{result.total_time_s:.2f} 초", "수집 샘플 수", f"{result.total_samples:,} 개"),
             ("신율계", ext_type_label, "신율계 표점거리 (GL)", ext_gl_str),
@@ -196,7 +199,8 @@ class ExcelExporter:
 
         prop_results = [
             ("최대 하중 (Peak Load)", "Pmax", result.peak_load_n, "N", "최대 감지 하중"),
-            ("인장/압축 강도 (Peak Stress)", "Rm", result.peak_stress_mpa, "MPa", "최대 응력"),
+            (f"{strength_name(config.mode, 'KO')} ({strength_name(config.mode, 'EN')})",
+             strength_symbol(config.mode), result.peak_stress_mpa, "MPa", "최대 응력"),
             ("0.2% 오프셋 항복강도 (Yield Strength)", "Rp0.2", result.yield_stress_mpa, "MPa", "항복 기준"),
             ("항복 하중 (Yield Load)", "Py", result.yield_load_n, "N", "항복 시점 하중"),
             ("탄성 계수 (Young's Modulus)", "E", result.elastic_modulus_gpa, "GPa", "초기 선형 기울기"),
@@ -399,7 +403,8 @@ class ExcelExporter:
 
         headers = [
             L["no"], L["session"], L["specimen"], L["material"], L["mode"],
-            L["pmax"], L["rm"], L["rp02"], L["e"], L["a"], L["dl"], L["u"],
+            L["pmax"], batch_strength_label([r.result.test_mode for r in records], lang),
+            L["rp02"], L["e"], L["a"], L["dl"], L["u"],
             L["status"], L["completed"], L["history_id"],
         ]
         for c_idx, h_text in enumerate(headers, start=1):
@@ -415,7 +420,7 @@ class ExcelExporter:
             res = rec.result
             values = [
                 rec.seq, rec.session_label, rec.specimen_id,
-                rec.specimen.material if rec.specimen else "",
+                clean_label_text(rec.specimen.material, "-") if rec.specimen else "",
                 res.test_mode.value if res.test_mode else "",
                 res.peak_load_n, res.peak_stress_mpa, res.yield_stress_mpa,
                 res.elastic_modulus_gpa, res.elongation_pct,
@@ -449,8 +454,12 @@ class ExcelExporter:
             cell.border = border
         row += 1
         for stat in stats:
+            if stat.key == "peak_stress_mpa":
+                prop_name = batch_strength_label([r.result.test_mode for r in records], lang)
+            else:
+                prop_name = metric_label(stat.key, lang)
             values = [
-                metric_label(stat.key, lang), stat.n,
+                prop_name, stat.n,
                 stat.mean if stat.has_data else "-",
                 stat.std if stat.has_data else "-",
                 stat.cv_pct if stat.has_data else "-",

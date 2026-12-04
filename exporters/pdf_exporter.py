@@ -19,7 +19,10 @@ from reportlab.graphics.shapes import Drawing, Rect, Line, PolyLine, String
 
 from core.models import DataPoint, Specimen, SpecimenType, TestConfig, TestMode, TestResult
 from core.session import MetricStat, SessionRecord
-from core.i18n import metric_label
+from core.i18n import (
+    metric_label, strength_name, strength_note, strength_symbol, batch_strength_label,
+)
+from core.text_utils import strip_empty_brackets
 
 
 def _sanitize_pdf_text(text: str) -> str:
@@ -44,7 +47,34 @@ def _sanitize_pdf_text(text: str) -> str:
     
     # 비-ASCII 문자 제거
     sanitized = re.sub(r'[^\x00-\x7F]+', '', text).strip()
+    sanitized = strip_empty_brackets(sanitized)
     return sanitized if sanitized else "N/A"
+
+
+def _sanitize_pdf_material(text: str) -> str:
+    """재질 표기용 정리 — 영문 성적서에 한국어 설명만 빠지고 재질명은 남긴다.
+
+    - 괄호 안이 한국어 설명이면 괄호째로 생략 ('SUS304 (모재)' → 'SUS304')
+    - 괄호 안이 영문 규격이면 그대로 유지 ('SUS304 (ASTM A276)' → 그대로)
+    - 빈 괄호('SUS304 ()')는 남기지 않는다
+    """
+    if not text:
+        return "N/A"
+    raw = str(text)
+
+    def _drop_korean_paren(match) -> str:
+        inner = match.group(1)
+        return "" if re.search(r'[^\x00-\x7F]', inner) else match.group(0)
+
+    without_korean_paren = re.sub(r'\(([^)]*)\)', _drop_korean_paren, raw)
+    ascii_only = re.sub(r'[^\x00-\x7F]+', ' ', without_korean_paren)
+    cleaned = strip_empty_brackets(re.sub(r'\s{2,}', ' ', ascii_only))
+    cleaned = re.sub(r'\s+([,;])', r'\1', cleaned).strip()
+    if cleaned:
+        return cleaned
+    # 재질명이 한글뿐인 경우 — 한글만 지우고 남는 영문·숫자를 쓴다
+    fallback = strip_empty_brackets(re.sub(r'[^\x00-\x7F]+', '', raw)).strip()
+    return fallback if fallback else "N/A"
 
 
 
@@ -143,7 +173,7 @@ class PDFExporter:
         test_date_str = datetime.now().strftime("%Y-%m-%d %H:%M")
         mode_str = _sanitize_pdf_text(config.mode.value)
         shape_str = _sanitize_pdf_text(specimen.specimen_type.value)
-        mat_str = _sanitize_pdf_text(specimen.material)
+        mat_str = _sanitize_pdf_material(specimen.material)
         spec_id_str = _sanitize_pdf_text(specimen.specimen_id)
 
         if result.ext_enabled:
@@ -208,9 +238,10 @@ class PDFExporter:
                 Paragraph("Maximum Load Detected", body_style)
             ],
             [
-                Paragraph("Tensile / Compressive Strength", body_style), Paragraph("Rm", body_style),
+                Paragraph(strength_name(config.mode, "EN"), body_style),
+                Paragraph(strength_symbol(config.mode), body_style),
                 Paragraph(f"{result.peak_stress_mpa:.2f}", body_bold), Paragraph("MPa", body_style),
-                Paragraph("Ultimate Stress", body_style)
+                Paragraph(strength_note(config.mode, "EN"), body_style)
             ],
             [
                 Paragraph("0.2% Offset Yield Strength", body_style), Paragraph("Rp0.2", body_style),
@@ -420,7 +451,7 @@ class PDFExporter:
                    fillColor=colors.HexColor('#DC2626'),  # Red
                    strokeColor=colors.white, strokeWidth=1))
         d.add(String(peak_x + 5, min(margin_bottom + plot_h - 10, peak_y + 2),
-                     f"UTS: {peak_p.stress_mpa:.1f} MPa ({peak_p.load_n:,.0f} N)",
+                     f"{strength_symbol(result.test_mode)}: {peak_p.stress_mpa:.1f} MPa ({peak_p.load_n:,.0f} N)",
                      fontSize=7, fontName='Helvetica-Bold', fillColor=colors.HexColor('#DC2626')))
 
         return d
@@ -475,7 +506,7 @@ class PDFExporter:
              Paragraph("<b>Test Mode</b>", body),
              Paragraph(", ".join(_sanitize_pdf_text(m) for m in modes), body)],
             [Paragraph("<b>Material</b>", body),
-             Paragraph(", ".join(sorted({_sanitize_pdf_text(r.specimen.material) for r in records if r.specimen})), body),
+             Paragraph(", ".join(sorted({_sanitize_pdf_material(r.specimen.material) for r in records if r.specimen})), body),
              Paragraph("<b>Statistics</b>", body),
              Paragraph("Mean / Std Dev (n-1) / CV% / Min / Max", body)],
         ]
@@ -493,7 +524,8 @@ class PDFExporter:
         # 2. 시편별 결과
         elements.append(Paragraph("2. Specimen Results", section_style))
         elements.append(Spacer(1, 4))
-        headers = ["No.", "Session", "Specimen ID", "Peak Load (N)", "Rm (MPa)",
+        headers = ["No.", "Session", "Specimen ID", "Peak Load (N)",
+                   batch_strength_label([r.result.test_mode for r in records], "EN", style="symbol"),
                    "Rp0.2 (MPa)", "E (GPa)", "A (%)"]
         rows = [[Paragraph(f"<b>{h}</b>", body_bold) for h in headers]]
         for rec in records:
@@ -528,8 +560,12 @@ class PDFExporter:
         stat_headers = ["Property", "n", "Mean", "Std Dev", "CV (%)", "Min", "Max"]
         stat_rows = [[Paragraph(f"<b>{h}</b>", body_bold) for h in stat_headers]]
         for stat in stats:
+            if stat.key == "peak_stress_mpa":
+                prop_name = batch_strength_label([r.result.test_mode for r in records], "EN")
+            else:
+                prop_name = metric_label(stat.key, "EN")
             stat_rows.append([
-                Paragraph(metric_label(stat.key, "EN"), body),
+                Paragraph(prop_name, body),
                 Paragraph(str(stat.n), body),
                 Paragraph(stat.formatted("mean"), body),
                 Paragraph(stat.formatted("std"), body),

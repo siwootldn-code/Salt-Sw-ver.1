@@ -407,7 +407,7 @@ def create_manual(output_path: str):
          Paragraph("<b>기호 / 단위</b>", ParagraphStyle('TH', fontName=FONT_NAME, fontSize=8.5, textColor=C_NAVY)),
          Paragraph("<b>물리학적 의미 및 산출 공식</b>", ParagraphStyle('TH', fontName=FONT_NAME, fontSize=8.5, textColor=C_NAVY))],
         [Paragraph("최대 하중 (Peak Load)", s_body), Paragraph("Pmax (N)", s_body), Paragraph("시험 중 계측된 최대 인장/압축 하중", s_body)],
-        [Paragraph("인장/압축 강도 (Strength)", s_body), Paragraph("Rm (MPa)", s_body), Paragraph("최대 하중을 초기 단면적으로 나눈 값 (Rm = Pmax / A0)", s_body)],
+        [Paragraph("모드별 강도 (Strength)", s_body), Paragraph("UTS / UCS / UFS (MPa)", s_body), Paragraph("최대 하중을 초기 단면적으로 나눈 값 (인장강도 UTS · 압축강도 UCS · 굽힘강도 UFS · 유지 시험은 최대 응력)", s_body)],
         [Paragraph("항복 강도 (Yield Strength)", s_body), Paragraph("Rp0.2 (MPa)", s_body), Paragraph("0.2% 영구 변형률 오프셋 선과 곡선의 교점 응력", s_body)],
         [Paragraph("탄성 계수 (Young's Modulus)", s_body), Paragraph("E (GPa)", s_body), Paragraph("초기 선형 탄성 구간의 기울기 (E = dσ / dε)", s_body)],
         [Paragraph("파단 연신율 (Elongation)", s_body), Paragraph("A (%)", s_body), Paragraph("파단 시점의 총 변형률 백분율 (A = (dL_break / L0) × 100)", s_body)],

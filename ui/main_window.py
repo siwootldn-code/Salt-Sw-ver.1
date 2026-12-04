@@ -59,7 +59,11 @@ from core.preferences import PreferencesManager, SaveSettings
 from core.pid_controller import (
     ControlMode, PIDProfileManager, evaluate_tracking
 )
-from core.i18n import TRANSLATIONS, tr, step_action_label, metric_label
+from core.i18n import (
+    TRANSLATIONS, tr, step_action_label, metric_label,
+    batch_strength_label, strength_property_label,
+)
+from core.text_utils import clean_label_text
 from core.session import BATCH_METRICS, SpecimenSession
 from core.history import TestHistoryStore
 from core.sequence import SequenceProgram, StepAction
@@ -84,7 +88,7 @@ class MainWindow(QMainWindow):
 
     RESULT_COLUMNS = [
         ("최대 하중 (Pmax, N)", "최대하중"),
-        ("인장/압축강도 (Rm, MPa)", "강도"),
+        ("강도 (MPa)", "강도"),  # 머리글은 시험 모드에 맞춰 바뀜 (_result_column_labels)
         ("항복강도 (Rp0.2, MPa)", "항복강도"),
         ("탄성계수 (E, GPa)", "탄성계수"),
         ("파단 연신율 (A, %)", "연신율"),
@@ -290,12 +294,7 @@ class MainWindow(QMainWindow):
 
         # Results Table
         self.results_group.setTitle(t["results_title"])
-        headers = [
-            t["col_pmax"], t["col_rm"], t["col_rp02"], t["col_e"],
-            t["col_a"], t["col_dl"], t["col_u"], t["col_status"]
-        ]
-        for col, h in enumerate(headers):
-            self.table_results.setHorizontalHeaderItem(col, QTableWidgetItem(h))
+        self._refresh_result_headers()
 
         # Specimen session / overlay
         self.session_group.setTitle(t["session_group"])
@@ -1093,8 +1092,9 @@ class MainWindow(QMainWindow):
         self.table_results.setFixedHeight(64)
         self.table_results.setStyleSheet("QTableWidget { font-size: 8.5pt; }")
 
-        for col, (label, _) in enumerate(self.RESULT_COLUMNS):
-            self.table_results.setHorizontalHeaderItem(col, QTableWidgetItem(label))
+        column_labels = self._result_column_labels(self.current_lang)
+        for col, (_label, _key) in enumerate(self.RESULT_COLUMNS):
+            self.table_results.setHorizontalHeaderItem(col, QTableWidgetItem(column_labels[col]))
             item = QTableWidgetItem("-")
             item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             self.table_results.setItem(0, col, item)
@@ -2016,6 +2016,37 @@ class MainWindow(QMainWindow):
 
         return tile, lbl_title, lbl_val
 
+    def _current_test_mode(self) -> TestMode:
+        """화면에서 선택된 시험 모드 (라디오 버튼 기준)"""
+        radios = (
+            ("rb_tensile", TestMode.TENSILE),
+            ("rb_compression", TestMode.COMPRESSION),
+            ("rb_bending", TestMode.BENDING),
+            ("rb_holding", TestMode.HOLDING),
+            ("rb_sequence", TestMode.SEQUENCE),
+        )
+        for attr, mode in radios:
+            radio = getattr(self, attr, None)
+            if radio is not None and radio.isChecked():
+                return mode
+        return TestMode.TENSILE
+
+    def _result_column_labels(self, lang: str) -> List[str]:
+        """결과표 머리글 — 강도 열은 선택한 시험 모드에 따라 이름이 바뀐다"""
+        t = TRANSLATIONS[lang]
+        return [
+            t["col_pmax"],
+            strength_property_label(self._current_test_mode(), lang),
+            t["col_rp02"], t["col_e"], t["col_a"], t["col_dl"], t["col_u"], t["col_status"],
+        ]
+
+    def _refresh_result_headers(self):
+        """현재 시험 모드·언어에 맞춰 결과표 머리글을 다시 그린다"""
+        if not hasattr(self, "table_results"):
+            return
+        for col, label in enumerate(self._result_column_labels(self.current_lang)):
+            self.table_results.setHorizontalHeaderItem(col, QTableWidgetItem(label))
+
     def _on_test_mode_toggled(self, btn_id: int, checked: bool):
         if not checked:
             return
@@ -2050,6 +2081,9 @@ class MainWindow(QMainWindow):
 
         self.sequence_group.setVisible(is_seq)
 
+        # 강도 열 이름을 선택한 시험 모드에 맞춘다 (인장강도/압축강도/굽힘강도/최대 응력)
+        self._refresh_result_headers()
+
     def _on_specimen_type_changed(self, index: int):
         is_flat = (index == 0)
         t = TRANSLATIONS[self.current_lang]
@@ -2061,7 +2095,7 @@ class MainWindow(QMainWindow):
         stype = SpecimenType.FLAT if self.combo_type.currentIndex() == 0 else SpecimenType.ROUND
         return Specimen(
             specimen_id=self.edit_specimen_id.text().strip(),
-            material=self.edit_material.text().strip(),
+            material=clean_label_text(self.edit_material.text()),
             specimen_type=stype,
             width_mm=self.spin_width.value(),
             thickness_mm=self.spin_thick.value() if stype == SpecimenType.FLAT else 0.0,
@@ -2550,7 +2584,7 @@ class MainWindow(QMainWindow):
             self.table_session.setItem(row, 1, label)
 
             spec_item = QTableWidgetItem(record.specimen_id)
-            spec_item.setToolTip(record.specimen.material if record.specimen else "")
+            spec_item.setToolTip(clean_label_text(record.specimen.material) if record.specimen else "")
             self.table_session.setItem(row, 2, spec_item)
 
             pmax = QTableWidgetItem(f"{record.result.peak_load_n:,.1f}")
@@ -2621,17 +2655,24 @@ class MainWindow(QMainWindow):
         self.batch_group.setTitle(
             f"{t['batch_group']} · {t['batch_n'].format(n=selected)}"
         )
+        # 배치 강도 열 이름은 선택 시편들의 시험 모드에 맞춘다
+        mode_records = self.session.visible_records or self.session.records
+        batch_modes = [rec.test_mode for rec in mode_records]
         for row, stat in enumerate(stats):
             header = self.table_batch.item(row, 0)
+            if stat.key == "peak_stress_mpa":
+                label = batch_strength_label(batch_modes, lang, style="short")
+            else:
+                label = metric_label(stat.key, lang)
             if header is not None:
-                header.setText(metric_label(stat.key, lang))
+                header.setText(label)
             for col, field_name in enumerate(("mean", "std", "cv_pct", "min", "max"), start=1):
                 item = self.table_batch.item(row, col)
                 if item is None:
                     continue
                 item.setText(stat.formatted(field_name))
                 item.setToolTip(
-                    f"{metric_label(stat.key, lang)} {stat.unit} · n={stat.n}" if stat.has_data else ""
+                    f"{label} {stat.unit} · n={stat.n}" if stat.has_data else ""
                 )
 
     def _export_batch(self, kind: str):

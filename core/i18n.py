@@ -84,7 +84,7 @@ TRANSLATIONS = {
         # Results Table
         "results_title": "시험 결과 분석표",
         "col_pmax": "최대 하중 (N)",
-        "col_rm": "인장 강도 (MPa)",
+        "col_rm": "강도 (MPa)",
         "col_rp02": "항복 강도 (MPa)",
         "col_e": "탄성 계수 (GPa)",
         "col_a": "연신율 (%)",
@@ -231,7 +231,7 @@ TRANSLATIONS = {
         "batch_col_min": "최소",
         "batch_col_max": "최대",
         "batch_m_peak_load_n": "최대 하중 (N)",
-        "batch_m_peak_stress_mpa": "인장강도 (MPa)",
+        "batch_m_peak_stress_mpa": "강도 (MPa)",
         "batch_m_yield_stress_mpa": "항복강도 (MPa)",
         "batch_m_elastic_modulus_gpa": "탄성계수 (GPa)",
         "batch_m_elongation_pct": "연신율 (%)",
@@ -478,7 +478,7 @@ TRANSLATIONS = {
         # Results Table
         "results_title": "Mechanical Properties Results",
         "col_pmax": "Peak Load (N)",
-        "col_rm": "Rm (MPa)",
+        "col_rm": "Strength (MPa)",
         "col_rp02": "Rp0.2 (MPa)",
         "col_e": "E (GPa)",
         "col_a": "Elongation (%)",
@@ -625,7 +625,7 @@ TRANSLATIONS = {
         "batch_col_min": "Min",
         "batch_col_max": "Max",
         "batch_m_peak_load_n": "Peak Load (N)",
-        "batch_m_peak_stress_mpa": "Rm (MPa)",
+        "batch_m_peak_stress_mpa": "Strength (MPa)",
         "batch_m_yield_stress_mpa": "Rp0.2 (MPa)",
         "batch_m_elastic_modulus_gpa": "E (GPa)",
         "batch_m_elongation_pct": "A (%)",
@@ -792,6 +792,122 @@ TRANSLATIONS = {
         "post_save_fail": "Save failed: {error}",
     }
 }
+
+
+# ---------------------------------------------------------------------------
+# 시험 모드별 강도 명칭 (인장 = 인장강도, 압축 = 압축강도, 굽힘 = 굽힘강도,
+# 유지·시퀀스 = 최대 응력)
+# ---------------------------------------------------------------------------
+STRENGTH_TERMS = {
+    "TENSILE": {
+        "name": {"KO": "인장강도", "EN": "Tensile Strength"},
+        "symbol": "UTS",
+        "note": {"KO": "최대 인장 응력", "EN": "Ultimate Tensile Stress"},
+    },
+    "COMPRESSION": {
+        "name": {"KO": "압축강도", "EN": "Compressive Strength"},
+        "symbol": "UCS",
+        "note": {"KO": "최대 압축 응력", "EN": "Ultimate Compressive Stress"},
+    },
+    "BENDING": {
+        "name": {"KO": "굽힘강도", "EN": "Flexural Strength"},
+        "symbol": "UFS",
+        "note": {"KO": "최대 굽힘 응력", "EN": "Ultimate Flexural Stress"},
+    },
+    "PEAK": {
+        "name": {"KO": "최대 응력", "EN": "Peak Stress"},
+        "symbol": "Peak",
+        "note": {"KO": "시험 중 최대 응력", "EN": "Maximum Stress During Test"},
+    },
+}
+
+# 시험 모드 이름/값에 섞여 있는 낱말 → 강도 명칭 키
+STRENGTH_MODE_ALIASES = {
+    "TENSILE": "TENSILE",
+    "인장": "TENSILE",
+    "COMPRESSION": "COMPRESSION",
+    "압축": "COMPRESSION",
+    "BENDING": "BENDING",
+    "굽힘": "BENDING",
+    "HOLDING": "PEAK",
+    "HOLD": "PEAK",
+    "KEEPING": "PEAK",
+    "유지": "PEAK",
+    "SEQUENCE": "PEAK",
+    "시퀀스": "PEAK",
+}
+
+
+def strength_key(mode) -> str:
+    """시험 모드(TestMode Enum 또는 문자열)를 강도 명칭 키로 바꾼다.
+
+    인장 → TENSILE, 압축 → COMPRESSION, 굽힘 → BENDING,
+    유지·시퀀스·그 밖의 모드 → PEAK
+    """
+    name = getattr(mode, "name", None)
+    if isinstance(name, str) and name.upper() in STRENGTH_TERMS:
+        return name.upper()
+
+    text = str(getattr(mode, "value", mode) or "")
+    upper = text.upper()
+    if upper in STRENGTH_TERMS:
+        return upper
+    if upper in STRENGTH_MODE_ALIASES:
+        return STRENGTH_MODE_ALIASES[upper]
+    for alias, key in STRENGTH_MODE_ALIASES.items():
+        if alias in text or alias in upper:
+            return key
+    return "PEAK"
+
+
+def strength_name(mode, lang: str = "KO") -> str:
+    """모드별 강도 이름 (인장강도 / 압축강도 / 굽힘강도 / 최대 응력)"""
+    term = STRENGTH_TERMS[strength_key(mode)]
+    return term["name"].get(lang, term["name"]["KO"])
+
+
+def strength_symbol(mode) -> str:
+    """모드별 강도 기호 (UTS / UCS / UFS / Peak)"""
+    return STRENGTH_TERMS[strength_key(mode)]["symbol"]
+
+
+def strength_note(mode, lang: str = "KO") -> str:
+    """모드별 강도 비고 문구"""
+    term = STRENGTH_TERMS[strength_key(mode)]
+    return term["note"].get(lang, term["note"]["KO"])
+
+
+def strength_property_label(mode, lang: str = "KO", unit: str = "MPa",
+                            with_symbol: bool = True) -> str:
+    """표 머리글용 강도 명칭 (예: '압축강도 (UCS, MPa)')"""
+    name = strength_name(mode, lang)
+    key = strength_key(mode)
+    # 유지·시퀀스는 고유 기호가 없으므로 기호 없이 표기한다
+    if not with_symbol or key == "PEAK":
+        return f"{name} ({unit})" if unit else name
+    symbol = strength_symbol(mode)
+    return f"{name} ({symbol}, {unit})" if unit else f"{name} ({symbol})"
+
+
+def batch_strength_label(modes, lang: str = "KO", unit: str = "MPa",
+                         style: str = "full") -> str:
+    """배치 표의 강도(peak_stress) 열 이름
+
+    - 모드가 하나면 그 모드 명칭을 쓰고, 섞여 있으면 일반 명칭을 쓴다.
+    - style: "full"  → '압축강도 (UCS, MPa)' / 'Compressive Strength (UCS, MPa)'
+             "short" → '압축강도 (MPa)'      / 'Compressive Strength (MPa)'
+             "symbol"→ 'UCS (MPa)'           / 'UCS (MPa)'
+    """
+    keys = {strength_key(m) for m in modes}
+    if len(keys) == 1:
+        key = keys.pop()
+        if style == "symbol":
+            if key == "PEAK":
+                return f"{strength_name(key, lang)} ({unit})"
+            return f"{strength_symbol(key)} ({unit})"
+        return strength_property_label(key, lang, unit, with_symbol=(style == "full"))
+    neutral = tr(lang, "batch_m_peak_stress_mpa", f"Strength ({unit})")
+    return neutral
 
 
 def tr(lang: str, key: str, default: str = "") -> str:

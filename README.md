@@ -15,7 +15,7 @@
    - 폭, 두께, 직경, 표점거리(L0) 입력에 따른 단면적(A0) 자동 계산
    - 크로스헤드 시험 속도(mm/min) 및 피크 하중 대비 파단 감지 드롭 비율(%) 설정
 3. **재료 기계적 물성치 자동 산출 (Material Property Calculation)**
-   - **최대 하중 (Peak Load, Pmax)** 및 **인장/압축 강도 (Tensile/Compressive Strength, Rm)**
+   - **최대 하중 (Peak Load, Pmax)** 및 시험 모드별 강도 — **인장강도 (UTS) / 압축강도 (UCS) / 굽힘강도 (UFS) / 최대 응력 (Peak)**
    - **0.2% 오프셋 항복강도 (Yield Strength, Rp0.2)** 및 항복 하중
    - **탄성 계수 (Young's Modulus, E)** 자동 선형 회귀 분석
    - **파단 연신율 (Elongation at Break, A)** 및 파단 변위
@@ -126,6 +126,9 @@ pip install -r requirements.txt
 ```bash
 python main.py
 ```
+
+Windows에서는 `run.bat`을 더블클릭해도 됩니다. `run.bat`은 `python`이 PATH에 없어도
+`py` 런처(`py -3`)를 찾아 실행하고, 필요한 라이브러리를 자동 설치합니다.
 
 ### 3. 터미널(CLI) 데모 및 리포트 생성 테스트
 디스플레이 화면이 없는 환경이나 빠른 기능 검증을 위해 CLI 데모를 실행할 수 있습니다.

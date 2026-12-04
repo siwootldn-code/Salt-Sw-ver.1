@@ -18,6 +18,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from core.models import Specimen, SpecimenType, TestConfig, TestMode, ExtensometerSettings
+from core.i18n import strength_name, strength_symbol
 from core.simulator import VirtualUTMSimulator
 from core.calculator import MaterialCalculator
 from core.session import SpecimenSession, BATCH_METRICS
@@ -99,7 +100,8 @@ def run_demo(ext: ExtensometerSettings, label: str, output_dir: str, save_files:
 
     print("-" * 78)
     print(f" 1. 최대 하중 (Pmax)          : {result.peak_load_n:12,.1f} N")
-    print(f" 2. 인장 강도 (Rm)            : {result.peak_stress_mpa:12.2f} MPa")
+    print(f" 2. {strength_name(config.mode, 'KO')} ({strength_symbol(config.mode)})".ljust(30)
+          + f": {result.peak_stress_mpa:12.2f} MPa")
     print(f" 3. 항복 강도 (Rp0.2)         : {result.yield_stress_mpa:12.2f} MPa")
     print(f" 4. 탄성 계수 (E)             : {result.elastic_modulus_gpa:12.2f} GPa")
     print(f" 5. 파단 연신율 (A)           : {result.elongation_pct:12.2f} %")
@@ -189,7 +191,8 @@ def run_sequence_demo(output_dir: str) -> None:
               f"| 하중 {ev['end_load_n']:9.1f} N | {ev['outcome']}")
     print("-" * 78)
     print(f" 1. 최대 하중 (Pmax)          : {result.peak_load_n:12,.1f} N")
-    print(f" 2. 인장 강도 (Rm)            : {result.peak_stress_mpa:12.2f} MPa")
+    print(f" 2. {strength_name(config.mode, 'KO')} ({strength_symbol(config.mode)})".ljust(30)
+          + f": {result.peak_stress_mpa:12.2f} MPa")
     print(f" 3. 항복 강도 (Rp0.2)         : {result.yield_stress_mpa:12.2f} MPa")
     print(f" 4. 탄성 계수 (E)             : {result.elastic_modulus_gpa:12.2f} GPa")
     print(f" 5. 파단 연신율 (A)           : {result.elongation_pct:12.2f} %")
@@ -248,7 +251,7 @@ def run_batch_demo(output_dir: str) -> None:
                              history_id=summary.record_id if summary else "",
                              integrity_digest=summary.digest if summary else "")
         print(f" {record.session_label} {specimen_id} (t={thickness} mm) | "
-              f"Pmax {result.peak_load_n:9,.1f} N | Rm {result.peak_stress_mpa:7.2f} MPa | "
+              f"Pmax {result.peak_load_n:9,.1f} N | {strength_symbol(config.mode)} {result.peak_stress_mpa:7.2f} MPa | "
               f"E {result.elastic_modulus_gpa:6.2f} GPa | A {result.elongation_pct:5.2f} % | "
               f"이력 {record.history_id[:19] if record.history_id else '-'}")
 
@@ -257,7 +260,7 @@ def run_batch_demo(output_dir: str) -> None:
     print(f" {'물성':<18}{'n':>4}{'평균':>14}{'표준편차':>12}{'CV (%)':>10}{'최소':>12}{'최대':>12}")
     print("-" * 78)
     labels = {
-        "peak_load_n": "최대 하중 (N)", "peak_stress_mpa": "인장강도 (MPa)",
+        "peak_load_n": "최대 하중 (N)", "peak_stress_mpa": "강도 (MPa)",
         "yield_stress_mpa": "항복강도 (MPa)", "elastic_modulus_gpa": "탄성계수 (GPa)",
         "elongation_pct": "연신율 (%)",
     }
@@ -313,7 +316,7 @@ def main():
     print(f"{'항목':<20}{'미사용':>21}{'mV 타입':>21}{'펄스 타입':>21}")
     rows = [
         ("최대 하중 (N)", lambda r: f"{r.peak_load_n:,.1f}"),
-        ("인장 강도 (MPa)", lambda r: f"{r.peak_stress_mpa:.2f}"),
+        ("강도 (MPa)", lambda r: f"{r.peak_stress_mpa:.2f}"),
         ("항복 강도 (MPa)", lambda r: f"{r.yield_stress_mpa:.2f}"),
         ("탄성 계수 (GPa)", lambda r: f"{r.elastic_modulus_gpa:.2f}"),
         ("파단 연신율 (%)", lambda r: f"{r.elongation_pct:.2f}"),
